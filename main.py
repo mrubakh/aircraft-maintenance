@@ -10,6 +10,7 @@ from pathlib import Path
 
 import uvicorn
 
+import clock
 import db
 import seed
 import web
@@ -25,13 +26,19 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
+    try:
+        tz = clock.airline_tz()  # fail at startup, not on the first request
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+
     if args.reset:
         args.db.unlink(missing_ok=True)
     with db.session(args.db) as conn:
         db.init(conn)
-        if seed.seed_if_empty(conn, web.utc_today()):
+        if seed.seed_if_empty(conn, clock.airline_today()):
             print(f"Loaded demo data into {args.db}", flush=True)
 
+    print(f"Airline time zone: {tz.key} (set AIRLINE_TZ to change)", flush=True)
     print(f"\n  Open http://{args.host}:{args.port}\n", flush=True)
     uvicorn.run(web.create_app(args.db), host=args.host, port=args.port, log_level="warning")
 

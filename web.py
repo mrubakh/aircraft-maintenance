@@ -6,7 +6,7 @@ No clearance or transition rules live here.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import clearance
+import clock
 import db
 import lifecycle
 from lifecycle import LifecycleError, NotFoundError
@@ -23,10 +24,6 @@ from lifecycle import LifecycleError, NotFoundError
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.filters["when"] = lambda s: s.replace("T", " ").replace("Z", " UTC") if s else ""
-
-
-def utc_today() -> date:
-    return datetime.now(timezone.utc).date()
 
 
 def _int(value: str) -> int | None:
@@ -43,7 +40,7 @@ WRITEUP_SQL = """
 """
 
 
-def create_app(db_path: str | Path, today: Callable[[], date] = utc_today) -> FastAPI:
+def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_today) -> FastAPI:
     app = FastAPI(title="Aircraft Maintenance", docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 
@@ -61,7 +58,8 @@ def create_app(db_path: str | Path, today: Callable[[], date] = utc_today) -> Fa
             statuses = clearance.fleet_status(conn, today())
         return render(request, "fleet.html", statuses=statuses,
                       grounded=sum(s.grounded for s in statuses),
-                      now=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"))
+                      now=clock.utc_now().strftime("%Y-%m-%d %H:%M"),
+                      airline_tz=clock.airline_tz().key)
 
     # --- aircraft --------------------------------------------------------
 
