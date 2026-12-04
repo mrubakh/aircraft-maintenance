@@ -36,7 +36,12 @@ Correctness of "is this aircraft cleared?" mattered more than features, so I bui
   - It's **append-only**: database triggers refuse any edit or delete, even from code with a bug.
   - Every change needs a person. There's still no login, so scheduling and raising severity ask "Your name", like reporting and resolving already did.
   - A change that is rejected, or that loses a race with another user, writes no event.
-- 77 tests: the clearance cases, every lifecycle rule and rejection, the event log, the database constraints, and end-to-end flows over HTTP.
+- **Protection against double submits and stale pages**, found by deliberately trying to break the app:
+  - Each report form carries a one-time token. Submitting it twice, even from 20 parallel requests, creates one write-up. Without this, a duplicate high write-up would keep an aircraft grounded until someone "resolved" a repair that never existed.
+  - The schedule form sends the date the page showed. If someone else changed it since, the change is refused with a message instead of silently overwriting their date. Submitting the same date again is a no-op, so it doesn't log a fake change.
+  - Resolving and raising severity were already safe: a second attempt is refused, and parallel attempts let exactly one through.
+  - Odd ids (huge numbers, characters like `²`) in links or forms get a "not found" or validation message instead of a server error.
+- 106 tests: the clearance cases, every lifecycle rule and rejection, the event log, the database constraints, the edge cases above, and end-to-end flows over HTTP.
 - Five demo aircraft, each showing a different clearance case. Their history is replayed through the same lifecycle code the app uses, so the demo timelines are real.
 
 ## What I left out, and why
@@ -48,6 +53,12 @@ Cut to fit the time box, roughly in the order I'd add them back:
 - **Assigning repairs** to a specific mechanic.
 - **Write-up list page** with filters (needs scheduling, overdue, by severity).
 - **JSON API** for fleet status, for other systems such as flight dispatch.
+
+Known rough edges, left as they are because they don't affect correctness:
+
+- A non-numeric id in a link (`/writeups/abc`) shows FastAPI's plain JSON error instead of the app's "not found" page.
+- There's no server-side length limit on text fields, and repair dates far in the future (up to year 9999) are accepted.
+- There's no protection against cross-site form posts; that comes with real logins.
 
 Deliberately out of scope for a first version:
 

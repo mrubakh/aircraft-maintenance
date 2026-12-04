@@ -1,6 +1,7 @@
 """End-to-end through HTTP, against the demo data."""
 
 import re
+from uuid import uuid4
 from datetime import date
 
 import pytest
@@ -54,7 +55,7 @@ def test_seed_runs_only_once(tmp_path):
 
 
 def test_report_high_grounds_then_schedule_and_resolve_clears(client):
-    r = client.post("/writeups", data={"aircraft_id": "1", "title": "Smoke smell in cabin",
+    r = client.post("/writeups", data={"form_token": uuid4().hex, "aircraft_id": "1", "title": "Smoke smell in cabin",
                                        "severity": "high", "reported_by": "1"})
     assert r.status_code == 200 and "Smoke smell in cabin" in r.text
     wid = int(str(r.url).rsplit("/", 1)[1])
@@ -89,7 +90,7 @@ def test_downgrade_is_rejected(client):
 
 
 def test_missing_severity_rerenders_form_with_input(client):
-    r = client.post("/writeups", data={"aircraft_id": "2", "title": "Loose panel", "reported_by": "1"})
+    r = client.post("/writeups", data={"form_token": uuid4().hex, "aircraft_id": "2", "title": "Loose panel", "reported_by": "1"})
     assert r.status_code == 422
     assert "Choose a severity" in r.text and 'value="Loose panel"' in r.text
 

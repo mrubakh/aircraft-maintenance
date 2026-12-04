@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+from uuid import uuid4
 from datetime import date
 
 import pytest
@@ -37,6 +38,7 @@ def events(conn, wid=None):
 
 def new(conn, severity="medium"):
     return create_writeup(conn, aircraft_id=1, title="t", description="", severity=severity,
+                          form_token=uuid4().hex,
                           reported_by=PILOT, now="2026-12-03T09:00:00Z")
 
 
@@ -44,7 +46,8 @@ def test_full_history_is_recorded(conn):
     wid = new(conn)
     raise_severity(conn, wid, "high", actor_id=MECHANIC, now="2026-12-03T09:30:00Z")
     schedule(conn, wid, "2026-12-04", actor_id=PILOT, today=TODAY, now="2026-12-03T10:00:00Z")
-    schedule(conn, wid, "2026-12-05", actor_id=MECHANIC, today=TODAY, now="2026-12-03T11:00:00Z")
+    schedule(conn, wid, "2026-12-05", actor_id=MECHANIC, today=TODAY, seen_date="2026-12-04",
+             now="2026-12-03T11:00:00Z")
     resolve(conn, wid, resolved_by=MECHANIC, notes="Replaced", now="2026-12-05T15:00:00Z")
     assert events(conn, wid) == [
         ("2026-12-03T09:00:00Z", PILOT, "reported", None, "medium", None),

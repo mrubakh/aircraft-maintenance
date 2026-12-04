@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS writeup (
     resolved_by      INTEGER REFERENCES person(id),
     resolved_at      TEXT,                     -- UTC, ISO 8601
     resolution_notes TEXT,
+    form_token       TEXT,                     -- one per report form, so a double submit can't create two
 
     -- 'open' means not yet scheduled. Scheduled and resolved write-ups always
     -- have a date, so nothing can be resolved without first being scheduled.
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS writeup (
 );
 
 CREATE INDEX IF NOT EXISTS writeup_by_aircraft ON writeup (aircraft_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS writeup_form_token ON writeup (form_token);
 
 -- Who changed what, and when. Written in the same transaction as the change
 -- itself, so a write-up and its history can never disagree.

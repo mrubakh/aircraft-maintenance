@@ -1,6 +1,7 @@
 """Write-up lifecycle, and how each step changes clearance."""
 
 import sqlite3
+from uuid import uuid4
 from datetime import date
 
 import pytest
@@ -27,7 +28,7 @@ def conn():
 
 
 def new(conn, severity="high", aircraft_id=AIRCRAFT):
-    return create_writeup(conn, aircraft_id=aircraft_id, title="Cracked window",
+    return create_writeup(conn, aircraft_id=aircraft_id, title="Cracked window", form_token=uuid4().hex,
                           description="", severity=severity, reported_by=PILOT)
 
 
@@ -77,7 +78,8 @@ def test_aircraft_stays_grounded_until_every_high_is_resolved(conn):
     ({"reported_by": 999}, "reporting"),
 ])
 def test_create_rejects_bad_input_and_stores_nothing(conn, kwargs, message):
-    args = dict(aircraft_id=AIRCRAFT, title="t", description="", severity="high", reported_by=PILOT)
+    args = dict(aircraft_id=AIRCRAFT, title="t", description="", severity="high", reported_by=PILOT,
+                form_token="tok")
     args.update(kwargs)
     with pytest.raises(ValidationError, match=message):
         create_writeup(conn, **args)
@@ -98,7 +100,7 @@ def test_schedule_rejects_past_and_bad_dates(conn):
 def test_reschedule(conn):
     wid = new(conn)
     schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
-    schedule(conn, wid, "2026-12-10", actor_id=MECHANIC, today=TODAY)
+    schedule(conn, wid, "2026-12-10", actor_id=MECHANIC, today=TODAY, seen_date="2026-12-03")
     row = conn.execute("SELECT status, scheduled_for FROM writeup WHERE id = ?", (wid,)).fetchone()
     assert tuple(row) == ("scheduled", "2026-12-10")
 
@@ -176,7 +178,7 @@ def test_unknown_writeup(conn):
 
 @pytest.mark.parametrize("action", [
     lambda c, wid: raise_severity(c, wid, "high", actor_id=MECHANIC),
-    lambda c, wid: schedule(c, wid, "2026-12-09", actor_id=MECHANIC, today=TODAY),
+    lambda c, wid: schedule(c, wid, "2026-12-09", actor_id=MECHANIC, today=TODAY, seen_date="2026-12-04"),
     lambda c, wid: resolve(c, wid, resolved_by=MECHANIC, notes="fixed"),
 ])
 def test_stale_update_is_a_conflict_and_logs_nothing(conn, monkeypatch, action):

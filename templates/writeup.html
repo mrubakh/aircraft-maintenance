@@ -23,6 +23,7 @@
 {% if w.status != 'resolved' %}
 <div class="actions">
   <form method="post" action="/writeups/{{ w.id }}/schedule" class="card">
+    <input type="hidden" name="seen_date" value="{{ w.scheduled_for or '' }}">
     <h2>{{ 'Reschedule' if w.status == 'scheduled' else 'Schedule' }} repair</h2>
     <label>Repair date
       <input type="date" name="scheduled_for" min="{{ today }}" value="{{ w.scheduled_for or '' }}" required>

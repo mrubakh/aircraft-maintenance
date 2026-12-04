@@ -1,5 +1,6 @@
 """'Today' is the airline's calendar day, not UTC's."""
 
+from uuid import uuid4
 from datetime import date, datetime, timezone
 
 import pytest
@@ -51,7 +52,7 @@ def test_at_9pm_est_a_repair_can_still_be_scheduled_for_today(tmp_path, at_9pm_e
         seed.seed_if_empty(conn, clock.airline_today())
     client = TestClient(web.create_app(path))
 
-    r = client.post("/writeups", data={"aircraft_id": "1", "title": "Cracked windshield",
+    r = client.post("/writeups", data={"form_token": uuid4().hex, "aircraft_id": "1", "title": "Cracked windshield",
                                        "severity": "high", "reported_by": "1"})
     wid = int(str(r.url).rsplit("/", 1)[1])
     assert 'min="2026-12-03"' in r.text  # the date picker offers today, not tomorrow

@@ -6,6 +6,7 @@ No clearance or transition rules live here.
 from __future__ import annotations
 
 import sqlite3
+import uuid
 from datetime import date
 from pathlib import Path
 from typing import Callable
@@ -27,8 +28,12 @@ templates.env.filters["when"] = lambda s: s.replace("T", " ").replace("Z", " UTC
 
 
 def _int(value: str) -> int | None:
+    """A form id, or None. Plain ASCII digits only ('²' and '١' pass isdigit), within SQLite's range."""
     value = value.strip()
-    return int(value) if value.isdigit() else None
+    if not (value.isascii() and value.isdigit()):
+        return None
+    n = int(value)
+    return n if db.valid_id(n) else None
 
 
 WRITEUP_SQL = """
@@ -65,6 +70,8 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
 
     @app.get("/aircraft/{aircraft_id}", response_class=HTMLResponse)
     def aircraft(request: Request, aircraft_id: int):
+        if not db.valid_id(aircraft_id):
+            return not_found(request, f"Aircraft #{aircraft_id} does not exist.")
         with db.session(db_path) as conn:
             status = clearance.aircraft_status(conn, aircraft_id, today())
             if status is None:
@@ -81,6 +88,8 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
     # --- report a write-up -----------------------------------------------
 
     def new_form(request, conn, values, error=None, status_code=200):
+        if not values.get("form_token"):
+            values["form_token"] = uuid.uuid4().hex
         return render(request, "writeup_new.html", status_code, error=error, values=values,
                       aircraft=conn.execute("SELECT * FROM aircraft ORDER BY tail_number").fetchall(),
                       people=conn.execute("SELECT * FROM person ORDER BY role, name").fetchall(),
@@ -94,14 +103,14 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
     @app.post("/writeups")
     def writeup_create(request: Request, aircraft_id: str = Form(""), title: str = Form(""),
                        description: str = Form(""), severity: str = Form(""),
-                       reported_by: str = Form("")):
+                       reported_by: str = Form(""), form_token: str = Form("")):
         values = dict(aircraft_id=aircraft_id, title=title, description=description,
-                      severity=severity, reported_by=reported_by)
+                      severity=severity, reported_by=reported_by, form_token=form_token)
         with db.session(db_path) as conn:
             try:
                 wid = lifecycle.create_writeup(
                     conn, aircraft_id=_int(aircraft_id), title=title, description=description,
-                    severity=severity, reported_by=_int(reported_by))
+                    severity=severity, reported_by=_int(reported_by), form_token=form_token)
             except LifecycleError as e:
                 return new_form(request, conn, values, str(e), e.status_code)
         return RedirectResponse(f"/writeups/{wid}", status_code=303)
@@ -109,6 +118,8 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
     # --- one write-up ----------------------------------------------------
 
     def writeup_page(request, conn, writeup_id, error=None, status_code=200):
+        if not db.valid_id(writeup_id):
+            return not_found(request, f"Write-up #{writeup_id} does not exist.")
         w = conn.execute(WRITEUP_SQL + " WHERE w.id = ?", (writeup_id,)).fetchone()
         if w is None:
             return not_found(request, f"Write-up #{writeup_id} does not exist.")
@@ -144,9 +155,11 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
 
     @app.post("/writeups/{writeup_id}/schedule")
     def writeup_schedule(request: Request, writeup_id: int, scheduled_for: str = Form(""),
-                         actor_id: str = Form("")):
+                         actor_id: str = Form(""), seen_date: str = Form("")):
+        # seen_date: the repair date the page showed ("" = not scheduled), to catch stale pages.
         return act(request, writeup_id, lambda c: lifecycle.schedule(
-            c, writeup_id, scheduled_for, actor_id=_int(actor_id), today=today()))
+            c, writeup_id, scheduled_for, actor_id=_int(actor_id), today=today(),
+            seen_date=seen_date.strip() or None))
 
     @app.post("/writeups/{writeup_id}/severity")
     def writeup_severity(request: Request, writeup_id: int, severity: str = Form(""),

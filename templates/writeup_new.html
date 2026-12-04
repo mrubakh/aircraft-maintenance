@@ -3,6 +3,7 @@
 {% block content %}
 <h1>Report a write-up</h1>
 <form method="post" action="/writeups" class="stack">
+  <input type="hidden" name="form_token" value="{{ values.form_token or '' }}">
   <label>Aircraft
     <select name="aircraft_id" required>
       <option value="">Choose…</option>

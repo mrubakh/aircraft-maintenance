@@ -28,6 +28,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timezone
 
+import db
+
 SEVERITIES = ("low", "medium", "high")
 SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 
@@ -53,6 +55,8 @@ def utc_now() -> str:
 
 
 def _get(conn: sqlite3.Connection, writeup_id: int) -> sqlite3.Row:
+    if not db.valid_id(writeup_id):
+        raise NotFoundError(f"Write-up #{writeup_id} does not exist.")
     row = conn.execute("SELECT * FROM writeup WHERE id = ?", (writeup_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"Write-up #{writeup_id} does not exist.")
@@ -60,7 +64,7 @@ def _get(conn: sqlite3.Connection, writeup_id: int) -> sqlite3.Row:
 
 
 def _person(conn: sqlite3.Connection, person_id: int | None) -> sqlite3.Row | None:
-    if person_id is None:
+    if not db.valid_id(person_id):
         return None
     return conn.execute("SELECT * FROM person WHERE id = ?", (person_id,)).fetchone()
 
@@ -85,11 +89,28 @@ def _change(conn: sqlite3.Connection, sql: str, params: tuple, event: tuple) -> 
         _log(conn, *event)
 
 
+def _by_token(conn: sqlite3.Connection, form_token: str) -> int | None:
+    row = conn.execute("SELECT id FROM writeup WHERE form_token = ?", (form_token,)).fetchone()
+    return row["id"] if row else None
+
+
 def create_writeup(conn: sqlite3.Connection, *, aircraft_id: int | None, title: str,
                    description: str, severity: str, reported_by: int | None,
-                   now: str | None = None) -> int:
+                   form_token: str, now: str | None = None) -> int:
+    """Create a write-up, or return the one this form already created.
+
+    Each report form carries a one-time token. Submitting it twice (double
+    click, refresh, two tabs racing) returns the first write-up instead of
+    making a duplicate, which would otherwise keep an aircraft grounded until
+    someone "resolved" a repair that never existed.
+    """
+    form_token = form_token.strip()
+    if not form_token:
+        raise ValidationError("This form has expired. Reload the page and submit it again.")
+    if (existing := _by_token(conn, form_token)) is not None:
+        return existing
     title, description = title.strip(), description.strip()
-    if aircraft_id is None or conn.execute(
+    if not db.valid_id(aircraft_id) or conn.execute(
             "SELECT 1 FROM aircraft WHERE id = ?", (aircraft_id,)).fetchone() is None:
         raise ValidationError("Choose an aircraft.")
     if not title:
@@ -100,18 +121,32 @@ def create_writeup(conn: sqlite3.Connection, *, aircraft_id: int | None, title: 
     if _person(conn, reported_by) is None:
         raise ValidationError("Choose who is reporting this.")
     now = now or utc_now()
-    with conn:
-        cur = conn.execute(
-            """INSERT INTO writeup (aircraft_id, title, description, severity, status,
-                                    reported_by, reported_at)
-               VALUES (?, ?, ?, ?, 'open', ?, ?)""",
-            (aircraft_id, title, description, severity, reported_by, now))
-        _log(conn, cur.lastrowid, now, reported_by, "reported", to_value=severity)
+    try:
+        with conn:
+            cur = conn.execute(
+                """INSERT INTO writeup (aircraft_id, title, description, severity, status,
+                                        reported_by, reported_at, form_token)
+                   VALUES (?, ?, ?, ?, 'open', ?, ?, ?)""",
+                (aircraft_id, title, description, severity, reported_by, now, form_token))
+            _log(conn, cur.lastrowid, now, reported_by, "reported", to_value=severity)
+    except sqlite3.IntegrityError:
+        # A parallel submit of the same form won the race.
+        if (existing := _by_token(conn, form_token)) is not None:
+            return existing
+        raise
     return cur.lastrowid
 
 
 def schedule(conn: sqlite3.Connection, writeup_id: int, scheduled_for: str, *,
-             actor_id: int | None, today: date, now: str | None = None) -> None:
+             actor_id: int | None, today: date, seen_date: str | None = None,
+             now: str | None = None) -> None:
+    """Schedule or reschedule a repair.
+
+    `seen_date` is the repair date the person was looking at (None = not yet
+    scheduled). If it has changed since, someone else rescheduled it and we
+    refuse rather than silently overwrite their date. Submitting the date it
+    already has is a no-op, so a double submit doesn't log a fake change.
+    """
     w = _get(conn, writeup_id)
     if w["status"] == "resolved":
         raise ConflictError("This write-up is already resolved, so it can't be rescheduled.")
@@ -122,6 +157,12 @@ def schedule(conn: sqlite3.Connection, writeup_id: int, scheduled_for: str, *,
     if day < today:
         raise ValidationError("The repair date can't be in the past.")
     _require_actor(conn, actor_id)
+    if day.isoformat() == w["scheduled_for"]:
+        return
+    if seen_date != w["scheduled_for"]:
+        current = w["scheduled_for"] or "not scheduled"
+        raise ConflictError(f"Someone else changed the repair date (now {current}) since you "
+                            "opened this page. Check it and try again.")
     kind = "rescheduled" if w["status"] == "scheduled" else "scheduled"
     _change(conn,
             """UPDATE writeup SET status = 'scheduled', scheduled_for = ?

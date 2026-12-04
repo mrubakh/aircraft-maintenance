@@ -88,16 +88,19 @@ def seed_if_empty(conn: sqlite3.Connection, today: date) -> bool:
     with conn:
         conn.executemany("INSERT INTO person (id, name, role) VALUES (?, ?, ?)", PEOPLE)
         conn.executemany("INSERT INTO aircraft (id, tail_number, model) VALUES (?, ?, ?)", AIRCRAFT)
-    for (aircraft_id, title, description, severity, reporter, when), steps in STORIES:
+    for n, ((aircraft_id, title, description, severity, reporter, when), steps) in enumerate(STORIES):
         wid = lifecycle.create_writeup(conn, aircraft_id=aircraft_id, title=title,
                                        description=description, severity=severity,
-                                       reported_by=reporter, now=_at(today, when))
+                                       reported_by=reporter, form_token=f"seed-{n}",
+                                       now=_at(today, when))
+        seen = None
         for action, who, when, value in steps:
             now = _at(today, when)
             if action == "schedule":
                 repair_day = (today + timedelta(days=value)).isoformat()
-                lifecycle.schedule(conn, wid, repair_day, actor_id=who, now=now,
+                lifecycle.schedule(conn, wid, repair_day, actor_id=who, now=now, seen_date=seen,
                                    today=today - timedelta(days=when[0]))
+                seen = repair_day
             elif action == "raise":
                 lifecycle.raise_severity(conn, wid, value, actor_id=who, now=now)
             else:
