@@ -33,3 +33,19 @@ def airline_tz() -> ZoneInfo:
 
 def airline_today() -> date:
     return utc_now().astimezone(airline_tz()).date()
+
+
+def display_time(value: str | datetime | None) -> str:
+    """A stored UTC time as the airline sees it, e.g. "Dec 3 9:26 PM EST".
+
+    Timestamps are stored in UTC; this is only for display. The zone
+    abbreviation follows daylight saving (EST in winter, EDT in summer).
+    """
+    if not value:
+        return ""
+    dt = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if dt.tzinfo is None:
+        raise ValueError(f"time without a time zone: {value!r}")  # never guess
+    local = dt.astimezone(airline_tz())
+    hour = local.hour % 12 or 12
+    return f"{local:%b} {local.day} {hour}:{local:%M} {local:%p} {local.tzname()}"

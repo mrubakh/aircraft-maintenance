@@ -24,7 +24,7 @@ from lifecycle import LifecycleError, NotFoundError
 
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
-templates.env.filters["when"] = lambda s: s.replace("T", " ").replace("Z", " UTC") if s else ""
+templates.env.filters["when"] = clock.display_time  # stored in UTC, shown in the airline's zone
 
 
 def _int(value: str) -> int | None:
@@ -63,7 +63,7 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
             statuses = clearance.fleet_status(conn, today())
         return render(request, "fleet.html", statuses=statuses,
                       grounded=sum(s.grounded for s in statuses),
-                      now=clock.utc_now().strftime("%Y-%m-%d %H:%M"),
+                      now=clock.display_time(clock.utc_now()),
                       airline_tz=clock.airline_tz().key)
 
     # --- aircraft --------------------------------------------------------

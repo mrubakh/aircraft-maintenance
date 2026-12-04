@@ -20,7 +20,7 @@ Correctness of "is this aircraft cleared?" mattered more than features, so I bui
 | Does an overdue medium/low repair ground the aircraft? | No, the brief says only high severity grounds. It's flagged **overdue**. Real airlines have deferral limits (MEL) that would ground it; that's future work. |
 | Is a missing severity OK, with a default? | No. Severity is required with no default, because a wrong guess could clear an aircraft that should be grounded. |
 | Who can resolve a write-up? | Only a **mechanic**, with notes on what was done. Anyone can report. |
-| Who sets the timestamps? | The server, in UTC, so history can't be backdated. |
+| Who sets the timestamps? | The server, so history can't be backdated. They're stored in UTC and shown in the airline's time zone, e.g. "Dec 3 9:26 PM EST". Shown in UTC, a repair scheduled at 9:26pm Eastern on Dec 3 for Dec 3 looked like it was scheduled for the day before. |
 | Whose "today" counts for repair dates? | The **airline's**, set by `AIRLINE_TZ` (default America/New_York). With UTC, after 7pm Eastern it's already tomorrow, so a night crew couldn't schedule a repair for tonight and repairs would turn overdue at 7pm. Repair dates can't be before the airline's today. |
 | Is "due today" overdue? | No. Overdue starts the day after the scheduled date. |
 | Can a repair be resolved before its scheduled date? | Yes. Fixing it early is good. |
@@ -67,7 +67,7 @@ Deliberately out of scope for a first version:
 - Parts, labour, costs, attachments and photos.
 - Flight schedule integration and notifications.
 - Adding or retiring aircraft (the fleet is seeded).
-- Showing timestamps in local time. Reported and resolved times are shown in UTC, labelled; only repair dates use the airline's time zone. Per-station time zones are also out of scope.
+- Per-station time zones. The whole airline uses one zone (`AIRLINE_TZ`).
 
 ## Next, with more time
 

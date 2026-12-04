@@ -24,7 +24,7 @@ pip install -r requirements.txt
 python main.py      # tests: pytest
 ```
 
-No external services. Optional: `AIRLINE_TZ` sets the airline's time zone for repair dates (default `America/New_York`), e.g. `AIRLINE_TZ=Europe/London uv run main.py`.
+No external services. Optional: `AIRLINE_TZ` sets the airline's time zone for repair dates and displayed times (default `America/New_York`), e.g. `AIRLINE_TZ=Europe/London uv run main.py`.
 
 ## Try it
 

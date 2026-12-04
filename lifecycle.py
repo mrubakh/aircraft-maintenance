@@ -26,8 +26,9 @@ history; the web app never passes them.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timezone
+from datetime import date
 
+import clock
 import db
 
 SEVERITIES = ("low", "medium", "high")
@@ -51,7 +52,7 @@ class NotFoundError(LifecycleError):
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return clock.utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _get(conn: sqlite3.Connection, writeup_id: int) -> sqlite3.Row:
