@@ -30,9 +30,9 @@ def main() -> None:
     with db.session(args.db) as conn:
         db.init(conn)
         if seed.seed_if_empty(conn, web.utc_today()):
-            print(f"Loaded demo data into {args.db}")
+            print(f"Loaded demo data into {args.db}", flush=True)
 
-    print(f"\n  Open http://{args.host}:{args.port}\n")
+    print(f"\n  Open http://{args.host}:{args.port}\n", flush=True)
     uvicorn.run(web.create_app(args.db), host=args.host, port=args.port, log_level="warning")
 
 
