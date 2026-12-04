@@ -45,7 +45,7 @@ def test_high_writeup_grounds_until_resolved(conn):
     assert not grounded(conn)
     wid = new(conn, "high")
     assert grounded(conn)
-    schedule(conn, wid, "2026-12-04", today=TODAY)
+    schedule(conn, wid, "2026-12-04", actor_id=MECHANIC, today=TODAY)
     assert grounded(conn), "scheduling must not clear the aircraft"
     resolve(conn, wid, resolved_by=MECHANIC, notes="Replaced window")
     assert not grounded(conn)
@@ -59,7 +59,7 @@ def test_grounding_one_aircraft_leaves_others_cleared(conn):
 def test_aircraft_stays_grounded_until_every_high_is_resolved(conn):
     a, b = new(conn), new(conn)
     for wid in (a, b):
-        schedule(conn, wid, "2026-12-03", today=TODAY)
+        schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
     resolve(conn, a, resolved_by=MECHANIC, notes="fixed")
     assert grounded(conn)
     resolve(conn, b, resolved_by=MECHANIC, notes="fixed")
@@ -89,26 +89,26 @@ def test_create_rejects_bad_input_and_stores_nothing(conn, kwargs, message):
 def test_schedule_rejects_past_and_bad_dates(conn):
     wid = new(conn)
     with pytest.raises(ValidationError, match="past"):
-        schedule(conn, wid, "2026-12-02", today=TODAY)
+        schedule(conn, wid, "2026-12-02", actor_id=MECHANIC, today=TODAY)
     with pytest.raises(ValidationError, match="valid"):
-        schedule(conn, wid, "next tuesday", today=TODAY)
+        schedule(conn, wid, "next tuesday", actor_id=MECHANIC, today=TODAY)
     assert status(conn, wid) == "open"
 
 
 def test_reschedule(conn):
     wid = new(conn)
-    schedule(conn, wid, "2026-12-03", today=TODAY)
-    schedule(conn, wid, "2026-12-10", today=TODAY)
+    schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
+    schedule(conn, wid, "2026-12-10", actor_id=MECHANIC, today=TODAY)
     row = conn.execute("SELECT status, scheduled_for FROM writeup WHERE id = ?", (wid,)).fetchone()
     assert tuple(row) == ("scheduled", "2026-12-10")
 
 
 def test_cannot_schedule_resolved(conn):
     wid = new(conn)
-    schedule(conn, wid, "2026-12-03", today=TODAY)
+    schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
     resolve(conn, wid, resolved_by=MECHANIC, notes="fixed")
     with pytest.raises(ConflictError):
-        schedule(conn, wid, "2026-12-10", today=TODAY)
+        schedule(conn, wid, "2026-12-10", actor_id=MECHANIC, today=TODAY)
 
 
 # --- severity -------------------------------------------------------------
@@ -116,7 +116,7 @@ def test_cannot_schedule_resolved(conn):
 def test_raising_medium_to_high_grounds_immediately(conn):
     wid = new(conn, "medium")
     assert not grounded(conn)
-    raise_severity(conn, wid, "high")
+    raise_severity(conn, wid, "high", actor_id=MECHANIC)
     assert grounded(conn)
 
 
@@ -125,15 +125,15 @@ def test_raising_medium_to_high_grounds_immediately(conn):
 def test_severity_cannot_go_down_or_stay(conn, current, requested):
     wid = new(conn, current)
     with pytest.raises(ValidationError, match="only be raised"):
-        raise_severity(conn, wid, requested)
+        raise_severity(conn, wid, requested, actor_id=MECHANIC)
 
 
 def test_resolved_severity_is_frozen(conn):
     wid = new(conn, "low")
-    schedule(conn, wid, "2026-12-03", today=TODAY)
+    schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
     resolve(conn, wid, resolved_by=MECHANIC, notes="fixed")
     with pytest.raises(ConflictError):
-        raise_severity(conn, wid, "high")
+        raise_severity(conn, wid, "high", actor_id=MECHANIC)
 
 
 # --- resolve --------------------------------------------------------------
@@ -147,7 +147,7 @@ def test_cannot_resolve_unscheduled(conn):
 
 def test_resolve_twice_is_a_conflict(conn):
     wid = new(conn)
-    schedule(conn, wid, "2026-12-03", today=TODAY)
+    schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
     resolve(conn, wid, resolved_by=MECHANIC, notes="fixed")
     with pytest.raises(ConflictError, match="already"):
         resolve(conn, wid, resolved_by=MECHANIC, notes="fixed again")
@@ -160,27 +160,38 @@ def test_resolve_twice_is_a_conflict(conn):
 ])
 def test_resolve_requires_mechanic_and_notes(conn, resolved_by, notes, message):
     wid = new(conn)
-    schedule(conn, wid, "2026-12-03", today=TODAY)
+    schedule(conn, wid, "2026-12-03", actor_id=MECHANIC, today=TODAY)
     with pytest.raises(ValidationError, match=message):
         resolve(conn, wid, resolved_by=resolved_by, notes=notes)
     assert grounded(conn)
 
 
 def test_unknown_writeup(conn):
-    for action in (lambda: schedule(conn, 42, "2026-12-03", today=TODAY),
-                   lambda: raise_severity(conn, 42, "high"),
+    for action in (lambda: schedule(conn, 42, "2026-12-03", actor_id=MECHANIC, today=TODAY),
+                   lambda: raise_severity(conn, 42, "high", actor_id=MECHANIC),
                    lambda: resolve(conn, 42, resolved_by=MECHANIC, notes="x")):
         with pytest.raises(NotFoundError):
             action()
 
 
-def test_stale_update_is_a_conflict(conn):
-    """Simulates two people acting at once: the row changed between read and write."""
+@pytest.mark.parametrize("action", [
+    lambda c, wid: raise_severity(c, wid, "high", actor_id=MECHANIC),
+    lambda c, wid: schedule(c, wid, "2026-12-09", actor_id=MECHANIC, today=TODAY),
+    lambda c, wid: resolve(c, wid, resolved_by=MECHANIC, notes="fixed"),
+])
+def test_stale_update_is_a_conflict_and_logs_nothing(conn, monkeypatch, action):
+    """Two people act at once: the row changes between our read and our write."""
+    import lifecycle
     wid = new(conn, "medium")
-    from lifecycle import _update
-    raise_severity(conn, wid, "high")  # someone else got there first
+    schedule(conn, wid, "2026-12-04", actor_id=MECHANIC, today=TODAY)
+    stale = lifecycle._get(conn, wid)
+    action(conn, wid)  # the other person gets there first
+    events = conn.execute("SELECT count(*) FROM writeup_event").fetchone()[0]
+
+    monkeypatch.setattr(lifecycle, "_get", lambda c, i: stale)  # we still see the old row
     with pytest.raises(ConflictError, match="Someone else"):
-        _update(conn, "UPDATE writeup SET severity = 'high' WHERE id = ? AND severity = 'medium'", (wid,))
+        action(conn, wid)
+    assert conn.execute("SELECT count(*) FROM writeup_event").fetchone()[0] == events
 
 
 # --- database constraints (defence in depth) ------------------------------

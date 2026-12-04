@@ -31,16 +31,20 @@ Correctness of "is this aircraft cleared?" mattered more than features, so I bui
 - Fleet board: every aircraft's status, why it's grounded, active issues by severity, unscheduled and overdue flags.
 - Aircraft page: status, blocking issues, active and resolved write-ups.
 - Report a write-up; schedule or reschedule; raise severity; resolve with mechanic sign-off.
-- 53 tests: the clearance cases, every lifecycle rule and rejection, the database constraints, and end-to-end flows over HTTP.
-- Five demo aircraft, each showing a different clearance case.
+- **Event log and timeline.** Every change (reported, scheduled, rescheduled, severity raised, resolved) is recorded in `writeup_event` with who, when, and the old and new values, and shown as a history on the write-up page.
+  - It's written in the **same transaction** as the change, so a write-up and its history can't disagree: if the log can't be written, the change is rolled back.
+  - It's **append-only**: database triggers refuse any edit or delete, even from code with a bug.
+  - Every change needs a person. There's still no login, so scheduling and raising severity ask "Your name", like reporting and resolving already did.
+  - A change that is rejected, or that loses a race with another user, writes no event.
+- 77 tests: the clearance cases, every lifecycle rule and rejection, the event log, the database constraints, and end-to-end flows over HTTP.
+- Five demo aircraft, each showing a different clearance case. Their history is replayed through the same lifecycle code the app uses, so the demo timelines are real.
 
 ## What I left out, and why
 
 Cut to fit the time box, roughly in the order I'd add them back:
 
 - **Void and reopen.** Void a duplicate or mistaken write-up (with a reason); reopen a resolved one when the fix didn't hold (re-grounds if high).
-- **Event log.** An append-only history of every change, who made it and when. This also makes "was N103TG cleared at 14:00 yesterday?" answerable.
-- **Who is acting.** There's no login, so scheduling and severity changes aren't attributed to anyone. Reporting and resolving record the person chosen in the form.
+- **Clearance at a past time** ("was N103TG cleared at 14:00 yesterday?"). The event log has the data; there's no page for it yet.
 - **Assigning repairs** to a specific mechanic.
 - **Write-up list page** with filters (needs scheduling, overdue, by severity).
 - **JSON API** for fleet status, for other systems such as flight dispatch.
@@ -56,8 +60,8 @@ Deliberately out of scope for a first version:
 
 ## Next, with more time
 
-1. Event log, then void and reopen on top of it.
-2. Real users and roles, so every action is attributed and only authorised roles can resolve.
+1. Void and reopen, each recorded in the event log.
+2. Real users and roles, so the person on each event is the one logged in, not picked from a list, and only authorised roles can resolve.
 3. Lowering severity through an approval step by a second person.
 4. Deferral limits per severity, so overdue issues can ground automatically where the rules require it.
 5. Auto-refresh on the fleet board, and a JSON endpoint for dispatch.

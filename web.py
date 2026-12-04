@@ -119,8 +119,13 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
             today=today().isoformat(),
             overdue=clearance.is_overdue(w, today()),
             higher=[s for s in lifecycle.SEVERITIES if lifecycle.SEVERITY_RANK[s] > rank],
+            people=conn.execute("SELECT * FROM person ORDER BY role, name").fetchall(),
             mechanics=conn.execute(
-                "SELECT * FROM person WHERE role = 'mechanic' ORDER BY name").fetchall())
+                "SELECT * FROM person WHERE role = 'mechanic' ORDER BY name").fetchall(),
+            events=conn.execute(
+                """SELECT e.*, p.name AS actor FROM writeup_event e
+                   JOIN person p ON p.id = e.actor_id
+                   WHERE e.writeup_id = ? ORDER BY e.id""", (writeup_id,)).fetchall())
 
     @app.get("/writeups/{writeup_id}", response_class=HTMLResponse)
     def writeup(request: Request, writeup_id: int):
@@ -138,13 +143,16 @@ def create_app(db_path: str | Path, today: Callable[[], date] = clock.airline_to
         return RedirectResponse(f"/writeups/{writeup_id}", status_code=303)
 
     @app.post("/writeups/{writeup_id}/schedule")
-    def writeup_schedule(request: Request, writeup_id: int, scheduled_for: str = Form("")):
-        return act(request, writeup_id,
-                   lambda c: lifecycle.schedule(c, writeup_id, scheduled_for, today=today()))
+    def writeup_schedule(request: Request, writeup_id: int, scheduled_for: str = Form(""),
+                         actor_id: str = Form("")):
+        return act(request, writeup_id, lambda c: lifecycle.schedule(
+            c, writeup_id, scheduled_for, actor_id=_int(actor_id), today=today()))
 
     @app.post("/writeups/{writeup_id}/severity")
-    def writeup_severity(request: Request, writeup_id: int, severity: str = Form("")):
-        return act(request, writeup_id, lambda c: lifecycle.raise_severity(c, writeup_id, severity))
+    def writeup_severity(request: Request, writeup_id: int, severity: str = Form(""),
+                         actor_id: str = Form("")):
+        return act(request, writeup_id, lambda c: lifecycle.raise_severity(
+            c, writeup_id, severity, actor_id=_int(actor_id)))
 
     @app.post("/writeups/{writeup_id}/resolve")
     def writeup_resolve(request: Request, writeup_id: int, resolved_by: str = Form(""),

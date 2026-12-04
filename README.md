@@ -47,6 +47,7 @@ Things to try:
 3. **Schedule, then resolve.** Pick a date, then sign it off as a mechanic with notes. N101TG is cleared again.
 4. **Raise a severity.** Open N102TG's *Cabin PA inaudible* (medium) and raise it to high. N102TG is grounded at once.
 5. **Clear N105TG.** Its tire write-up is already scheduled. Resolve it and the aircraft is cleared.
+6. **Read the history.** Every write-up page ends with a timeline of who did what and when. N103TG's cracked window shows it reported as medium, then raised to high.
 
 ## The rule
 
@@ -57,9 +58,10 @@ An aircraft is **grounded** while at least one **high-severity** write-up on it 
 | File | Role |
 |---|---|
 | `clearance.py` | The grounding rule. Computed on every request, never stored. |
-| `lifecycle.py` | The only code that changes a write-up: create, schedule, raise severity, resolve. |
-| `schema.sql` | Tables, plus `CHECK` constraints that reject inconsistent rows even if the code has a bug. |
+| `lifecycle.py` | The only code that changes a write-up: create, schedule, raise severity, resolve. Each change and its event-log entry are saved together. |
+| `schema.sql` | Tables, plus `CHECK` constraints that reject inconsistent rows even if the code has a bug, and triggers that keep the event log append-only. |
 | `web.py` | Routes. Parse the form, call the two modules above, render a template. |
 | `seed.py` | Demo data. |
 | `main.py` | Entry point. |
-| `tests/` | Clearance cases, lifecycle rules, and end-to-end HTTP tests. |
+| `clock.py` | The airline's "today", from `AIRLINE_TZ`. |
+| `tests/` | Clearance cases, lifecycle rules, the event log, time zones, and end-to-end HTTP tests. |

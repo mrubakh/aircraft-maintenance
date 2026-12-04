@@ -39,3 +39,26 @@ CREATE TABLE IF NOT EXISTS writeup (
 );
 
 CREATE INDEX IF NOT EXISTS writeup_by_aircraft ON writeup (aircraft_id, status);
+
+-- Who changed what, and when. Written in the same transaction as the change
+-- itself, so a write-up and its history can never disagree.
+CREATE TABLE IF NOT EXISTS writeup_event (
+    id          INTEGER PRIMARY KEY,
+    writeup_id  INTEGER NOT NULL REFERENCES writeup(id),
+    at          TEXT NOT NULL,                 -- UTC, ISO 8601
+    actor_id    INTEGER NOT NULL REFERENCES person(id),
+    kind        TEXT NOT NULL CHECK (kind IN ('reported', 'scheduled', 'rescheduled',
+                                              'severity_raised', 'resolved')),
+    from_value  TEXT,
+    to_value    TEXT,
+    note        TEXT
+);
+
+CREATE INDEX IF NOT EXISTS writeup_event_by_writeup ON writeup_event (writeup_id, id);
+
+-- Append-only: the database refuses edits and deletes.
+CREATE TRIGGER IF NOT EXISTS writeup_event_no_update BEFORE UPDATE ON writeup_event
+BEGIN SELECT RAISE(ABORT, 'writeup_event is append-only'); END;
+
+CREATE TRIGGER IF NOT EXISTS writeup_event_no_delete BEFORE DELETE ON writeup_event
+BEGIN SELECT RAISE(ABORT, 'writeup_event is append-only'); END;

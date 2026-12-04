@@ -56,9 +56,9 @@ def test_at_9pm_est_a_repair_can_still_be_scheduled_for_today(tmp_path, at_9pm_e
     wid = int(str(r.url).rsplit("/", 1)[1])
     assert 'min="2026-12-03"' in r.text  # the date picker offers today, not tomorrow
 
-    r = client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-02"})
+    r = client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-02", "actor_id": "3"})
     assert r.status_code == 422 and "past" in r.text
 
-    r = client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-03"})
+    r = client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-03", "actor_id": "3"})
     assert r.status_code == 200 and "scheduled 2026-12-03" in r.text
     assert "overdue" not in r.text.split("<dl>")[1].split("</dl>")[0]  # due today is not overdue

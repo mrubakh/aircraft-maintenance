@@ -64,7 +64,7 @@ def test_report_high_grounds_then_schedule_and_resolve_clears(client):
     assert r.status_code == 409 and "Schedule the repair" in r.text
     assert fleet_badges(client)["N101TG"] == "GROUNDED"
 
-    client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-03"})
+    client.post(f"/writeups/{wid}/schedule", data={"scheduled_for": "2026-12-03", "actor_id": "3"})
     assert fleet_badges(client)["N101TG"] == "GROUNDED"
 
     r = client.post(f"/writeups/{wid}/resolve", data={"resolved_by": "3", "notes": "Replaced pack filter"})
@@ -77,13 +77,13 @@ def test_report_high_grounds_then_schedule_and_resolve_clears(client):
 
 def test_raising_severity_grounds(client):
     wid = writeup_id(client, "Cabin PA inaudible")
-    client.post(f"/writeups/{wid}/severity", data={"severity": "high"})
+    client.post(f"/writeups/{wid}/severity", data={"severity": "high", "actor_id": "4"})
     assert fleet_badges(client)["N102TG"] == "GROUNDED"
 
 
 def test_downgrade_is_rejected(client):
     wid = writeup_id(client, "Cracked first officer side window")
-    r = client.post(f"/writeups/{wid}/severity", data={"severity": "low"})
+    r = client.post(f"/writeups/{wid}/severity", data={"severity": "low", "actor_id": "4"})
     assert r.status_code == 422 and "only be raised" in r.text
     assert fleet_badges(client)["N103TG"] == "GROUNDED"
 

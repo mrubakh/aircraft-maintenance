@@ -27,6 +27,12 @@
     <label>Repair date
       <input type="date" name="scheduled_for" min="{{ today }}" value="{{ w.scheduled_for or '' }}" required>
     </label>
+    <label>Your name
+      <select name="actor_id" required>
+        <option value="">Choose…</option>
+        {% for p in people %}<option value="{{ p.id }}">{{ p.name }} ({{ p.role }})</option>{% endfor %}
+      </select>
+    </label>
     <button type="submit">{{ 'Reschedule' if w.status == 'scheduled' else 'Schedule' }}</button>
   </form>
 
@@ -37,6 +43,12 @@
     <label>New severity
       <select name="severity" required>
         {% for s in higher %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Your name
+      <select name="actor_id" required>
+        <option value="">Choose…</option>
+        {% for p in people %}<option value="{{ p.id }}">{{ p.name }} ({{ p.role }})</option>{% endfor %}
       </select>
     </label>
     <button type="submit">Raise severity</button>
@@ -65,4 +77,22 @@
   {% endif %}
 </div>
 {% endif %}
+
+<h2>History</h2>
+<ol class="timeline">
+  {% for e in events %}
+  <li>
+    <span class="meta">{{ e.at|when }}</span><br>
+    <strong>{{ e.actor }}</strong>
+    {% if e.kind == 'reported' %}reported it as {{ m.severity(e.to_value) }}
+    {%- elif e.kind == 'scheduled' %}scheduled the repair for {{ e.to_value }}
+    {%- elif e.kind == 'rescheduled' %}moved the repair from {{ e.from_value }} to {{ e.to_value }}
+    {%- elif e.kind == 'severity_raised' %}raised severity from {{ m.severity(e.from_value) }} to {{ m.severity(e.to_value) }}
+    {%- elif e.kind == 'resolved' %}resolved it: “{{ e.note }}”
+    {%- endif %}
+  </li>
+  {% else %}
+  <li class="meta">No history recorded.</li>
+  {% endfor %}
+</ol>
 {% endblock %}
