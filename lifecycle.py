@@ -12,9 +12,11 @@ Rules:
 Every change records who did it in `writeup_event`, inside the same
 transaction as the change: either both are saved or neither is.
 
-Every update is guarded with `WHERE status = <expected>`, so a double-submitted
-form or two people acting at once cannot both succeed: the loser gets a
-ConflictError instead of silently overwriting.
+Every update only applies if the row still holds the values that were read
+(its status, plus the date for a reschedule and the severity for a raise). If
+two people act at once, one succeeds and the other gets a ConflictError
+instead of silently overwriting. A repeated report form returns the original
+write-up, and rescheduling to the date it already has does nothing.
 
 Checks run in this order: write-up exists (404), its state allows the action
 (409), then the form input is valid (422).

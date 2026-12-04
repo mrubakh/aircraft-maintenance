@@ -1,11 +1,11 @@
-"""What day it is for the airline.
+"""What day and time it is for the airline.
 
 Repair dates, "overdue" and "can't schedule in the past" are all calendar
 days in the airline's own time zone, not UTC. Otherwise, after 7pm in New York
 UTC is already tomorrow, and a crew couldn't schedule a repair for tonight.
 
 Set AIRLINE_TZ to an IANA zone name (default America/New_York).
-Timestamps (reported, resolved) are still stored in UTC.
+Timestamps are stored in UTC and shown in this zone (display_time).
 """
 
 from __future__ import annotations

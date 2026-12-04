@@ -1,67 +1,93 @@
 # Aircraft Maintenance
 
-Track aircraft write-ups from report to repair, and see at any moment which aircraft are cleared to fly.
+Tracks aircraft write-ups from report to repair and shows which aircraft are cleared to fly.
+
+An aircraft is **grounded** while it has at least one **unresolved high-severity** write-up. Otherwise it is **cleared**.
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`, or `curl -LsSf https://astral.sh/uv/install.sh | sh`). It installs the right Python and dependencies automatically.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/): `brew install uv`, or `curl -LsSf https://astral.sh/uv/install.sh | sh`. On first run uv downloads a suitable Python and the dependencies.
+
+From the project folder:
 
 ```sh
 uv run main.py
 ```
 
-Open http://127.0.0.1:8000. On first start the app creates `maintenance.db` and loads demo data.
+Open http://127.0.0.1:8000. The first start creates `maintenance.db` next to `main.py` and loads demo data. No external services or accounts are needed.
 
-To start over with fresh demo data: `uv run main.py --reset`
+| Option | Effect |
+|---|---|
+| `uv run main.py --reset` | Delete the database and reload the demo data |
+| `uv run main.py --port 8001` | Use another port |
+| `AIRLINE_TZ=Europe/London uv run main.py` | Airline time zone for "today" and displayed times (default `America/New_York`) |
 
-Run the tests: `uv run pytest`
+Run the tests (a few seconds):
+
+```sh
+uv run pytest
+```
 
 **Without uv** (Python 3.11 or newer):
 
 ```sh
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python main.py      # tests: pytest
+python main.py                     # tests: pytest
 ```
-
-No external services. Optional: `AIRLINE_TZ` sets the airline's time zone for repair dates and displayed times (default `America/New_York`), e.g. `AIRLINE_TZ=Europe/London uv run main.py`.
 
 ## Try it
 
-The fleet board (`/`) shows each aircraft as **CLEARED** or **GROUNDED**. Grounded aircraft come first, with the write-ups that ground them.
+The fleet board (`/`) lists every aircraft as **CLEARED** or **GROUNDED**, grounded first. It shows the write-ups that ground each aircraft and flags unscheduled and overdue repairs. Times are shown in the airline's time zone.
 
-The demo fleet covers each case:
+The demo data is relative to today:
 
-| Aircraft | Shows |
-|---|---|
-| N101TG | A high-severity issue fixed last week. **Cleared.** |
-| N102TG | Only medium/low issues, one overdue, one unscheduled. **Cleared**, with warnings. |
-| N103TG | A cracked window just reported, not scheduled. **Grounded.** |
-| N104TG | A high issue scheduled for tomorrow. Still **grounded**: scheduling isn't fixing. |
-| N105TG | Two high issues, one fixed. Still **grounded** by the other. |
+| Aircraft | State | Why |
+|---|---|---|
+| N101TG | Cleared | A high-severity issue last week, since resolved |
+| N102TG | Cleared, with warnings | Only medium/low issues: one unscheduled, one overdue |
+| N103TG | Grounded | Cracked window reported as medium, raised to high, not yet scheduled |
+| N104TG | Grounded | High issue scheduled for tomorrow; scheduling doesn't clear it |
+| N105TG | Grounded | Two high issues: one resolved, one still open |
 
-Things to try:
+Walkthrough:
 
-1. **Ground an aircraft.** On N101TG, click *Report issue* and report a **high** write-up. Back on the fleet board it is grounded.
-2. **Try to resolve it right away.** The write-up page asks you to schedule it first.
-3. **Schedule, then resolve.** Pick a date, then sign it off as a mechanic with notes. N101TG is cleared again.
-4. **Raise a severity.** Open N102TG's *Cabin PA inaudible* (medium) and raise it to high. N102TG is grounded at once.
-5. **Clear N105TG.** Its tire write-up is already scheduled. Resolve it and the aircraft is cleared.
-6. **Read the history.** Every write-up page ends with a timeline of who did what and when. N103TG's cracked window shows it reported as medium, then raised to high.
+1. **Ground an aircraft.** On N101TG click **Report issue**, choose **high**, pick a reporter and submit. The fleet board shows N101TG grounded.
+2. **Try to resolve it.** The write-up page offers no resolve form yet: "Schedule the repair before it can be resolved."
+3. **Schedule it.** Pick a repair date (today or later) and **Your name**. N101TG stays grounded.
+4. **Resolve it.** Under **Resolve**, choose a mechanic and describe the fix. N101TG is cleared.
+5. **Raise a severity.** Open N102TG's *Cabin PA inaudible* (medium) and raise it to high. N102TG is grounded immediately. Lowering is not offered.
+6. **Read the history.** Each write-up page ends with a timeline of who did what and when. N103TG's window shows the raise from medium to high; N104TG's hydraulic issue shows a reschedule.
 
-## The rule
+Awkward cases to try:
 
-An aircraft is **grounded** while at least one **high-severity** write-up on it is **unresolved**. Otherwise it is **cleared**. All of this lives in [`clearance.py`](clearance.py); see [DECISIONS.md](DECISIONS.md) for the reasoning.
+- **Stale page.** Open an unscheduled write-up in two tabs. Schedule it in one, then pick a different date in the other. The second is refused with the current date instead of overwriting it.
+- **Double submit.** Double-click **Report write-up**. One write-up is created.
+- **Input sent straight to the server**, bypassing the browser's checks. Each is rejected with 422 and changes nothing:
+
+  ```sh
+  curl -s -o /dev/null -w '%{http_code}\n' -d scheduled_for=2020-01-01 -d actor_id=3 http://127.0.0.1:8000/writeups/2/schedule
+  curl -s -o /dev/null -w '%{http_code}\n' -d resolved_by=1 -d notes=fixed http://127.0.0.1:8000/writeups/9/resolve
+  ```
+
+  The first is a past repair date. The second is a pilot (person 1) trying to sign off N105TG's tire repair.
 
 ## Code map
 
 | File | Role |
 |---|---|
 | `clearance.py` | The grounding rule. Computed on every request, never stored. |
-| `lifecycle.py` | The only code that changes a write-up: create, schedule, raise severity, resolve. Each change and its event-log entry are saved together. |
-| `schema.sql` | Tables, plus `CHECK` constraints that reject inconsistent rows even if the code has a bug, and triggers that keep the event log append-only. |
-| `web.py` | Routes. Parse the form, call the two modules above, render a template. |
-| `seed.py` | Demo data. |
-| `main.py` | Entry point. |
-| `clock.py` | The airline's "today", from `AIRLINE_TZ`. |
-| `tests/` | Clearance cases, lifecycle rules, the event log, time zones, and end-to-end HTTP tests. |
+| `lifecycle.py` | The only code that changes a write-up: report, schedule, raise severity, resolve. Each change and its history entry are saved in one transaction. |
+| `schema.sql` | Tables, `CHECK` constraints that reject inconsistent write-ups, and triggers that make the history append-only. |
+| `web.py` | Routes. Parse the form, call `lifecycle`/`clearance`, render a template. |
+| `clock.py` | The airline's "today" and time display, from `AIRLINE_TZ`. |
+| `db.py` | SQLite connection and schema setup. |
+| `seed.py` | Demo data, created by replaying its history through `lifecycle.py`. |
+| `main.py` | Entry point and command-line options. |
+| `templates/`, `static/` | Server-rendered HTML and CSS. No JavaScript. |
+| `tests/` | Clearance cases, lifecycle rules, history, time zones, edge cases, HTTP flows, and a randomized stateful test. |
+
+GitHub Actions runs the tests on every push, on Linux and Windows with Python 3.11 and 3.13.
+
+[DECISIONS.md](DECISIONS.md) covers the product questions, trade-offs and limits.
