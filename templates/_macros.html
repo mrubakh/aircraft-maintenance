@@ -1,0 +1,14 @@
+{% macro clearance(grounded) -%}
+  {% if grounded %}<span class="badge grounded">GROUNDED</span>
+  {%- else %}<span class="badge cleared">CLEARED</span>{% endif %}
+{%- endmacro %}
+
+{% macro severity(s) -%}
+  <span class="sev sev-{{ s }}">{{ s }}</span>
+{%- endmacro %}
+
+{% macro status(w, overdue=False) -%}
+  {% if w.status == 'open' %}<span class="tag warn">needs scheduling</span>
+  {%- elif w.status == 'scheduled' %}scheduled {{ w.scheduled_for }}{% if overdue %} <span class="tag warn">overdue</span>{% endif %}
+  {%- else %}resolved{% endif %}
+{%- endmacro %}

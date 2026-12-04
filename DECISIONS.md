@@ -1,0 +1,62 @@
+# Decisions
+
+## Approach
+
+Correctness of "is this aircraft cleared?" mattered more than features, so I built and tested that rule first, then built the rest around it.
+
+- **Clearance is computed, never stored.** There is no `grounded` column to forget to update. Every page asks `clearance.py`, so the fleet board, aircraft page and write-up page can't disagree.
+- **Server-rendered pages, no JavaScript.** Every page load reads the database, so what you see is current. Every form posts and then redirects, so refreshing doesn't resubmit.
+- **One module changes write-ups** (`lifecycle.py`). Each change is a single guarded `UPDATE … WHERE status = <expected>`. If two people resolve the same write-up at once, or a form is submitted twice, the second gets a clear "already resolved" or "someone else changed this" message instead of silently winning.
+- **The database enforces the invariants too.** `CHECK` constraints make it impossible to store a resolved write-up without a sign-off, or a resolved write-up that was never scheduled.
+- **Stack:** Python, FastAPI, Jinja2, SQLite through the standard library (no ORM, so the rules are visible as plain SQL). `uv run main.py` is the only setup.
+
+## Questions I would have asked the PM, and how I answered them
+
+| Question | My answer |
+|---|---|
+| What ends the grounding: scheduling, starting the repair, or finishing it? | Only **resolving** it. A scheduled repair still leaves the aircraft grounded. |
+| "Every issue needs to be scheduled": at report time? | No. Pilots don't know repair dates. A write-up starts **unscheduled** and is flagged on the fleet board until someone schedules it. It **can't be resolved until it's scheduled**, so every issue gets scheduled. |
+| Can severity change after the report? | It can be **raised**, never lowered. Raising to high grounds the aircraft immediately. Lowering would let someone clear an aircraft without fixing anything; that needs an approval workflow I didn't build. |
+| Does an overdue medium/low repair ground the aircraft? | No, the brief says only high severity grounds. It's flagged **overdue**. Real airlines have deferral limits (MEL) that would ground it; that's future work. |
+| Is a missing severity OK, with a default? | No. Severity is required with no default, because a wrong guess could clear an aircraft that should be grounded. |
+| Who can resolve a write-up? | Only a **mechanic**, with notes on what was done. Anyone can report. |
+| Who sets the timestamps? | The server, in UTC, so history can't be backdated. Repair dates can't be in the past. |
+| Is "due today" overdue? | No. Overdue starts the day after the scheduled date. |
+| Can a repair be resolved before its scheduled date? | Yes. Fixing it early is good. |
+| Can write-ups be deleted or edited after resolution? | No. Resolved write-ups are final. There is no delete. |
+
+## What I built
+
+- Fleet board: every aircraft's status, why it's grounded, active issues by severity, unscheduled and overdue flags.
+- Aircraft page: status, blocking issues, active and resolved write-ups.
+- Report a write-up; schedule or reschedule; raise severity; resolve with mechanic sign-off.
+- 53 tests: the clearance cases, every lifecycle rule and rejection, the database constraints, and end-to-end flows over HTTP.
+- Five demo aircraft, each showing a different clearance case.
+
+## What I left out, and why
+
+Cut to fit the time box, roughly in the order I'd add them back:
+
+- **Void and reopen.** Void a duplicate or mistaken write-up (with a reason); reopen a resolved one when the fix didn't hold (re-grounds if high).
+- **Event log.** An append-only history of every change, who made it and when. This also makes "was N103TG cleared at 14:00 yesterday?" answerable.
+- **Who is acting.** There's no login, so scheduling and severity changes aren't attributed to anyone. Reporting and resolving record the person chosen in the form.
+- **Assigning repairs** to a specific mechanic.
+- **Write-up list page** with filters (needs scheduling, overdue, by severity).
+- **JSON API** for fleet status, for other systems such as flight dispatch.
+
+Deliberately out of scope for a first version:
+
+- Real authentication and permissions.
+- MEL/deferral rules, required inspections and a second sign-off before return to service.
+- Parts, labour, costs, attachments and photos.
+- Flight schedule integration and notifications.
+- Adding or retiring aircraft (the fleet is seeded).
+- Local time zones (everything is UTC, labelled).
+
+## Next, with more time
+
+1. Event log, then void and reopen on top of it.
+2. Real users and roles, so every action is attributed and only authorised roles can resolve.
+3. Lowering severity through an approval step by a second person.
+4. Deferral limits per severity, so overdue issues can ground automatically where the rules require it.
+5. Auto-refresh on the fleet board, and a JSON endpoint for dispatch.

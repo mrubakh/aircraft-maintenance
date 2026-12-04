@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Report a write-up{% endblock %}
+{% block content %}
+<h1>Report a write-up</h1>
+<form method="post" action="/writeups" class="stack">
+  <label>Aircraft
+    <select name="aircraft_id" required>
+      <option value="">Choose…</option>
+      {% for a in aircraft %}
+      <option value="{{ a.id }}" {{ 'selected' if values.aircraft_id == a.id|string }}>{{ a.tail_number }} · {{ a.model }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>What's wrong
+    <input name="title" required maxlength="200" value="{{ values.title or '' }}"
+           placeholder="e.g. Cracked cockpit window">
+  </label>
+
+  <label>Details <span class="meta">(optional)</span>
+    <textarea name="description" rows="3">{{ values.description or '' }}</textarea>
+  </label>
+
+  <fieldset>
+    <legend>Severity</legend>
+    {% for s in severities %}
+    <label class="inline">
+      <input type="radio" name="severity" value="{{ s }}" required {{ 'checked' if values.severity == s }}>
+      <span class="sev sev-{{ s }}">{{ s }}</span>
+      {% if s == 'high' %}<span class="meta">grounds the aircraft until fixed</span>{% endif %}
+    </label>
+    {% endfor %}
+  </fieldset>
+
+  <label>Reported by
+    <select name="reported_by" required>
+      <option value="">Choose…</option>
+      {% for p in people %}
+      <option value="{{ p.id }}" {{ 'selected' if values.reported_by == p.id|string }}>{{ p.name }} ({{ p.role }})</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <button type="submit">Report write-up</button>
+</form>
+{% endblock %}

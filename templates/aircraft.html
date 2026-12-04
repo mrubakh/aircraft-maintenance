@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ status.aircraft.tail_number }}{% endblock %}
+{% block content %}
+<p class="meta"><a href="/">← Fleet</a></p>
+<h1>{{ status.aircraft.tail_number }} {{ m.clearance(status.grounded) }}</h1>
+<p class="meta">{{ status.aircraft.model }}</p>
+
+{% if status.grounded %}
+<div class="callout grounded">
+  <strong>Grounded until these are resolved:</strong>
+  <ul>{% for w in status.blocking %}<li><a href="/writeups/{{ w.id }}">#{{ w.id }} {{ w.title }}</a></li>{% endfor %}</ul>
+</div>
+{% else %}
+<div class="callout cleared">Cleared to fly. No unresolved high-severity write-ups.</div>
+{% endif %}
+
+<p><a class="button" href="/writeups/new?aircraft_id={{ status.aircraft.id }}">Report a write-up</a></p>
+
+<h2>Active write-ups</h2>
+{% if active %}
+<table>
+  <thead><tr><th>#</th><th>Issue</th><th>Severity</th><th>Repair</th><th>Reported</th></tr></thead>
+  <tbody>
+  {% for w in active %}
+    <tr class="{{ 'row-grounded' if w.id in blocking_ids }}">
+      <td>{{ w.id }}</td>
+      <td><a href="/writeups/{{ w.id }}">{{ w.title }}</a></td>
+      <td>{{ m.severity(w.severity) }}</td>
+      <td>{{ m.status(w, w.id in overdue_ids) }}</td>
+      <td>{{ w.reported_at|when }}<div class="meta">{{ w.reporter }}</div></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="meta">None.</p>{% endif %}
+
+<h2>Resolved</h2>
+{% if resolved %}
+<table>
+  <thead><tr><th>#</th><th>Issue</th><th>Severity</th><th>Resolved</th><th>Fix</th></tr></thead>
+  <tbody>
+  {% for w in resolved %}
+    <tr>
+      <td>{{ w.id }}</td>
+      <td><a href="/writeups/{{ w.id }}">{{ w.title }}</a></td>
+      <td>{{ m.severity(w.severity) }}</td>
+      <td>{{ w.resolved_at|when }}<div class="meta">{{ w.resolver }}</div></td>
+      <td>{{ w.resolution_notes }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="meta">None.</p>{% endif %}
+{% endblock %}

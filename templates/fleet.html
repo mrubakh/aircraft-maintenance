@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Fleet{% endblock %}
+{% block content %}
+<h1>Fleet status</h1>
+<p class="meta">
+  As of {{ now }} UTC ·
+  <strong>{{ grounded }} of {{ statuses|length }}</strong> aircraft grounded.
+  An aircraft is grounded while any high-severity write-up on it is unresolved.
+</p>
+
+<table>
+  <thead>
+    <tr><th>Status</th><th>Aircraft</th><th>Grounded by</th>
+        <th>Active write-ups</th><th>Needs attention</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for s in statuses %}
+    <tr class="{{ 'row-grounded' if s.grounded }}">
+      <td>{{ m.clearance(s.grounded) }}</td>
+      <td><a href="/aircraft/{{ s.aircraft.id }}"><strong>{{ s.aircraft.tail_number }}</strong></a>
+          <div class="meta">{{ s.aircraft.model }}</div></td>
+      <td>
+        {% for w in s.blocking %}
+          <div><a href="/writeups/{{ w.id }}">#{{ w.id }} {{ w.title }}</a></div>
+        {% else %}<span class="meta">—</span>{% endfor %}
+      </td>
+      <td class="counts">
+        {% if s.active %}
+          {% for sev in ['high', 'medium', 'low'] %}{% if s.count(sev) %}{{ m.severity(sev) }} {{ s.count(sev) }} {% endif %}{% endfor %}
+        {% else %}<span class="meta">none</span>{% endif %}
+      </td>
+      <td>
+        {% if s.unscheduled %}<div class="tag warn">{{ s.unscheduled|length }} unscheduled</div>{% endif %}
+        {% if s.overdue %}<div class="tag warn">{{ s.overdue|length }} overdue</div>{% endif %}
+      </td>
+      <td><a class="button small" href="/writeups/new?aircraft_id={{ s.aircraft.id }}">Report issue</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

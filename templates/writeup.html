@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}#{{ w.id }} {{ w.title }}{% endblock %}
+{% block content %}
+<p class="meta"><a href="/aircraft/{{ w.aircraft_id }}">← {{ w.tail_number }}</a></p>
+<h1>#{{ w.id }} {{ w.title }}</h1>
+
+<p>
+  {{ m.severity(w.severity) }} ·
+  <a href="/aircraft/{{ w.aircraft_id }}">{{ w.tail_number }}</a> is currently {{ m.clearance(status.grounded) }}
+</p>
+
+<dl>
+  <dt>Repair</dt><dd>{{ m.status(w, overdue) }}</dd>
+  <dt>Reported</dt><dd>{{ w.reported_at|when }} by {{ w.reporter }}</dd>
+  {% if w.description %}<dt>Details</dt><dd>{{ w.description }}</dd>{% endif %}
+  {% if w.status == 'resolved' %}
+  <dt>Resolved</dt><dd>{{ w.resolved_at|when }} by {{ w.resolver }}</dd>
+  <dt>Fix</dt><dd>{{ w.resolution_notes }}</dd>
+  {% endif %}
+</dl>
+
+{% if w.status != 'resolved' %}
+<div class="actions">
+  <form method="post" action="/writeups/{{ w.id }}/schedule" class="card">
+    <h2>{{ 'Reschedule' if w.status == 'scheduled' else 'Schedule' }} repair</h2>
+    <label>Repair date
+      <input type="date" name="scheduled_for" min="{{ today }}" value="{{ w.scheduled_for or '' }}" required>
+    </label>
+    <button type="submit">{{ 'Reschedule' if w.status == 'scheduled' else 'Schedule' }}</button>
+  </form>
+
+  {% if higher %}
+  <form method="post" action="/writeups/{{ w.id }}/severity" class="card">
+    <h2>Raise severity</h2>
+    <p class="meta">Severity can only go up. Raising to high grounds the aircraft immediately.</p>
+    <label>New severity
+      <select name="severity" required>
+        {% for s in higher %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Raise severity</button>
+  </form>
+  {% endif %}
+
+  {% if w.status == 'scheduled' %}
+  <form method="post" action="/writeups/{{ w.id }}/resolve" class="card">
+    <h2>Resolve</h2>
+    <label>Signed off by
+      <select name="resolved_by" required>
+        <option value="">Choose a mechanic…</option>
+        {% for p in mechanics %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>What was done
+      <textarea name="notes" rows="3" required></textarea>
+    </label>
+    <button type="submit">Mark resolved</button>
+  </form>
+  {% else %}
+  <div class="card muted">
+    <h2>Resolve</h2>
+    <p class="meta">Schedule the repair before it can be resolved.</p>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
